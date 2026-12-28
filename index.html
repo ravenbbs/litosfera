@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Litosfera</title>
+<meta name="description" content="287,304 terremotos reales en un globo que se puede girar, filtrar y cortar.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='8' fill='%23063a40'/%3E%3Cpath d='M2 6l5 2 2 3 5 1' stroke='%23ffd84d' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+</head>
+<body>
+<main>
+<section id="explorar">
+  <div class="globe">
+    <canvas id="globe" tabindex="0" aria-label="Globo con los terremotos; las flechas lo giran / Earthquake globe; arrow keys rotate it"></canvas>
+    <canvas id="overlay" aria-hidden="true"></canvas>
+    <div id="tip" hidden></div>
+    <header>
+      <h1>Litosfera</h1>
+      <p lang="es">53 años de terremotos reales dibujan los bordes de las placas. Gira el globo, fíltralo y córtalo.</p>
+      <p lang="en">53 years of real earthquakes draw the edges of the plates. Spin the globe, filter it and cut it open.</p>
+      <div class="links">
+        <button id="lang" type="button"><span lang="es">English</span><span lang="en">Español</span></button>
+        <a href="https://github.com/ravenbbs/litosfera"><span lang="es">Código en GitHub</span><span lang="en">Code on GitHub</span></a>
+      </div>
+    </header>
+    <div class="tools">
+      <label><span lang="es">Ir a</span><span lang="en">Go to</span> <select id="preset"></select></label>
+      <div class="modes" role="group" aria-label="Arrastrar para / Drag to">
+        <button type="button" data-mode="spin" aria-pressed="true"><span lang="es">Girar</span><span lang="en">Rotate</span></button>
+        <button type="button" data-mode="place" aria-pressed="false"><span lang="es">Elegir zona</span><span lang="en">Pick area</span></button>
+        <button type="button" data-mode="cut" aria-pressed="false"><span lang="es">Cortar</span><span lang="en">Cut</span></button>
+      </div>
+      <div class="zoom"><button type="button" id="out" aria-label="Alejar / Zoom out">−</button><button type="button" id="in" aria-label="Acercar / Zoom in">+</button></div>
+    </div>
+    <p id="loading" role="status"></p>
+  </div>
+  <aside>
+    <div class="total">
+      <output id="count">…</output>
+      <p id="strongest"></p>
+      <button id="clear" type="button" hidden><span lang="es">Quitar filtros</span><span lang="en">Clear filters</span></button>
+    </div>
+    <figure>
+      <figcaption><b><span lang="es">Corte vertical de A a B</span><span lang="en">Vertical cut from A to B</span></b> <span id="cut-note"></span></figcaption>
+      <canvas id="cut" role="img" aria-label="Profundidad de los sismos a lo largo del corte / Earthquake depth along the cut"></canvas>
+    </figure>
+    <div id="h-depth" class="hist"></div>
+    <div id="h-mag" class="hist"></div>
+  </aside>
+  <div class="timeline">
+    <button id="play" type="button"></button>
+    <div id="h-time" class="hist"></div>
+  </div>
+</section>
+
+<section id="magnitud">
+  <div class="text">
+    <h2><span lang="es">Cada punto de magnitud es unas diez veces más raro</span><span lang="en">Each step in magnitude is about ten times rarer</span></h2>
+    <p lang="es">Es la ley de Gutenberg–Richter. Su pendiente, <i>b</i>, dice cuántos sismos pequeños hay por cada grande. La gráfica sigue la selección que hagas arriba.</p>
+    <p lang="en">This is the Gutenberg–Richter law. Its slope, <i>b</i>, says how many small quakes there are for each large one. The chart follows whatever you select above.</p>
+    <p id="gr-note" class="reading" aria-live="polite"></p>
+  </div>
+  <svg id="gr" class="chart" role="img" aria-label="Gutenberg–Richter"></svg>
+  <div class="wide">
+    <h3><span lang="es">El valor b de ocho regiones</span><span lang="en">The b value of eight regions</span></h3>
+    <p lang="es">El punto es la estimación y la barra, su intervalo del 95%. Pulsa una región para verla en el globo.</p>
+    <p lang="en">The dot is the estimate and the bar its 95% interval. Press a region to see it on the globe.</p>
+    <div id="regions"></div>
+  </div>
+</section>
+
+<section id="replicas">
+  <div class="text">
+    <h2><span lang="es">Las réplicas se apagan siguiendo una curva</span><span lang="en">Aftershocks fade along a curve</span></h2>
+    <p lang="es">Omori lo vio en 1894: el ritmo cae casi como uno entre el tiempo. Elige un gran terremoto y compara lo ocurrido con el ajuste.</p>
+    <p lang="en">Omori noticed it in 1894: the rate falls almost as one over time. Pick a great earthquake and compare what happened with the fit.</p>
+    <label><span lang="es">Terremoto</span><span lang="en">Earthquake</span> <select id="main"></select></label>
+    <p id="omori-note" class="reading" aria-live="polite"></p>
+  </div>
+  <svg id="omori" class="chart" role="img" aria-label="Omori–Utsu"></svg>
+</section>
+
+<section id="metodo">
+  <h2><span lang="es">De dónde sale y qué no dice</span><span lang="en">Where it comes from and what it cannot say</span></h2>
+  <div class="cols">
+    <div lang="es"><h3>Datos</h3><p>Catálogo ANSS ComCat del USGS, de dominio público: sismos naturales de magnitud 4.5 o más, de 1973 a 2025. De 287,306 registros se descartaron 2 sin profundidad o magnitud. Límites de placa: modelo PB2002 de Peter Bird. Costas: Natural Earth.</p></div>
+    <div lang="en"><h3>Data</h3><p>USGS ANSS ComCat catalogue, public domain: natural earthquakes of magnitude 4.5 and above, 1973 to 2025. Of 287,306 records, 2 without depth or magnitude were dropped. Plate boundaries: Peter Bird's PB2002 model. Coastlines: Natural Earth.</p></div>
+    <div lang="es"><h3>Cuidado con la profundidad</h3><p>Cuando la red no puede calcularla, el catálogo anota un valor fijo. Cerca del 45% de los sismos marca exactamente 10, 33 o 35 km: las franjas horizontales de los cortes son eso, no geología.</p></div>
+    <div lang="en"><h3>Mind the depth</h3><p>When the network cannot work it out, the catalogue records a fixed value. About 45% of these earthquakes read exactly 10, 33 or 35 km: the flat bands in the cuts are that, not geology.</p></div>
+    <div lang="es"><h3>Cuidado con el tiempo</h3><p>Hoy se detectan más sismos pequeños que en 1973, así que el aumento de los recuentos no prueba que la Tierra tiemble más. El valor b solo usa magnitudes por encima del umbral estimado de detección.</p></div>
+    <div lang="en"><h3>Mind the time</h3><p>More small earthquakes are detected today than in 1973, so rising counts do not prove the Earth shakes more. The b value only uses magnitudes above the estimated detection threshold.</p></div>
+    <div lang="es"><h3>Cálculo</h3><p>Todo ocurre en tu navegador. El último filtro recorrió el catálogo completo en <output class="speed">…</output>. Los ajustes son de máxima verosimilitud (Aki–Utsu y Ogata). Esto no predice terremotos.</p></div>
+    <div lang="en"><h3>Computation</h3><p>Everything happens in your browser. The last filter scanned the whole catalogue in <output class="speed">…</output>. Fits use maximum likelihood (Aki–Utsu and Ogata). This does not predict earthquakes.</p></div>
+  </div>
+</section>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
