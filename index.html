@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Litosfera</title>
-<meta name="description" content="287,304 terremotos reales en un globo que se puede girar, filtrar y cortar.">
+<meta name="description" content="Más de 290,000 terremotos reales en un globo que se puede girar, filtrar y cortar.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='8' fill='%23063a40'/%3E%3Cpath d='M2 6l5 2 2 3 5 1' stroke='%23ffd84d' stroke-width='2' fill='none'/%3E%3C/svg%3E">
 </head>
@@ -16,8 +16,8 @@
     <div id="tip" hidden></div>
     <header>
       <h1>Litosfera</h1>
-      <p lang="es">53 años de terremotos reales dibujan los bordes de las placas. Gira el globo, fíltralo y córtalo.</p>
-      <p lang="en">53 years of real earthquakes draw the edges of the plates. Spin the globe, filter it and cut it open.</p>
+      <p lang="es">Medio siglo de terremotos reales dibuja los bordes de las placas. Gira el globo, fíltralo y córtalo.</p>
+      <p lang="en">Half a century of real earthquakes draws the edges of the plates. Spin the globe, filter it and cut it open.</p>
       <div class="links">
         <button id="lang" type="button"><span lang="es">English</span><span lang="en">Español</span></button>
         <a href="https://github.com/ravenbbs/litosfera"><span lang="es">Código en GitHub</span><span lang="en">Code on GitHub</span></a>
@@ -38,6 +38,7 @@
     <div class="total">
       <output id="count">…</output>
       <p id="strongest"></p>
+      <p id="live"><span id="live-text"></span> <button id="month" type="button" hidden><span lang="es">Ver los últimos 30 días</span><span lang="en">See the last 30 days</span></button></p>
       <button id="clear" type="button" hidden><span lang="es">Quitar filtros</span><span lang="en">Clear filters</span></button>
     </div>
     <figure>
@@ -83,8 +84,8 @@
 <section id="metodo">
   <h2><span lang="es">De dónde sale y qué no dice</span><span lang="en">Where it comes from and what it cannot say</span></h2>
   <div class="cols">
-    <div lang="es"><h3>Datos</h3><p>Catálogo ANSS ComCat del USGS, de dominio público: sismos naturales de magnitud 4.5 o más, de 1973 a 2025. De 287,306 registros se descartaron 2 sin profundidad o magnitud. Límites de placa: modelo PB2002 de Peter Bird. Costas: Natural Earth.</p></div>
-    <div lang="en"><h3>Data</h3><p>USGS ANSS ComCat catalogue, public domain: natural earthquakes of magnitude 4.5 and above, 1973 to 2025. Of 287,306 records, 2 without depth or magnitude were dropped. Plate boundaries: Peter Bird's PB2002 model. Coastlines: Natural Earth.</p></div>
+    <div lang="es"><h3>Datos</h3><p>Catálogo ANSS ComCat del USGS, de dominio público: sismos naturales de magnitud 4.5 o más, desde 1973. Los del trimestre en curso se piden al USGS al abrir la página y cada cinco minutos; son preliminares y pueden corregirse. Se descartan los que no tienen profundidad o magnitud. Límites de placa: modelo PB2002 de Peter Bird. Costas: Natural Earth.</p></div>
+    <div lang="en"><h3>Data</h3><p>USGS ANSS ComCat catalogue, public domain: natural earthquakes of magnitude 4.5 and above, since 1973. Those from the current quarter are requested from the USGS when the page opens and every five minutes; they are preliminary and may be corrected. Records without depth or magnitude are dropped. Plate boundaries: Peter Bird's PB2002 model. Coastlines: Natural Earth.</p></div>
     <div lang="es"><h3>Cuidado con la profundidad</h3><p>Cuando la red no puede calcularla, el catálogo anota un valor fijo. Cerca del 45% de los sismos marca exactamente 10, 33 o 35 km: las franjas horizontales de los cortes son eso, no geología.</p></div>
     <div lang="en"><h3>Mind the depth</h3><p>When the network cannot work it out, the catalogue records a fixed value. About 45% of these earthquakes read exactly 10, 33 or 35 km: the flat bands in the cuts are that, not geology.</p></div>
     <div lang="es"><h3>Cuidado con el tiempo</h3><p>Hoy se detectan más sismos pequeños que en 1973, así que el aumento de los recuentos no prueba que la Tierra tiemble más. El valor b solo usa magnitudes por encima del umbral estimado de detección.</p></div>

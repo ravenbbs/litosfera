@@ -1,10 +1,10 @@
-import { type Catalog, END, R, type Vec } from './catalog';
+import { type Catalog, END, R, TIME_BINS, type Vec } from './catalog';
 
 export type Range = [number, number];
 export interface Circle { center: Vec; km: number }
 export interface Filters { time?: Range; mag?: Range; depth?: Range; place?: Circle }
 
-export const TIME_BINS = 212; // trimestres
+export { TIME_BINS };
 export const MAG_BINS = 47; // 4,5 a 9,1
 export const DEPTH_BINS = 70; // cada 10 km
 

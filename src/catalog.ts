@@ -1,3 +1,6 @@
+import { EPOCH, type Quake } from './usgs';
+
+export { EPOCH };
 /** Catálogo por columnas: cada campo es un arreglo tipado, así que filtrar es recorrer memoria contigua. */
 export interface Catalog {
   n: number;
@@ -12,9 +15,16 @@ export interface Catalog {
   /** Vector unitario de cada epicentro, tres valores por evento. */
   xyz: Float32Array;
 }
-export const EPOCH = Date.UTC(1973, 0, 1);
 export const MIN_PER_YEAR = 365.2425 * 1440;
-export const END = (Date.UTC(2026, 0, 1) - EPOCH) / 60000;
+/** Final del trimestre en curso y número de trimestres hasta él: la línea de tiempo crece sola. */
+export let END = 0;
+export let TIME_BINS = 0;
+export function setNow(ms: number): void {
+  const d = new Date(ms);
+  TIME_BINS = (d.getUTCFullYear() - 1973) * 4 + Math.floor(d.getUTCMonth() / 3) + 1;
+  END = (Date.UTC(1973, TIME_BINS * 3, 1) - EPOCH) / 60000;
+}
+setNow(Date.now());
 export const R = 6371;
 const RAD = Math.PI / 180;
 
@@ -40,4 +50,25 @@ export function decode(n: number, buf: ArrayBuffer): Catalog {
   const xyz = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) xyz.set(toVec(lon[i], lat[i]), i * 3);
   return { n, t: new Uint32Array(buf, 0, n), lat, lon, xyz, depth: Float32Array.from(new Uint16Array(buf, n * 8, n), (v) => v / 10), mag: new Uint8Array(buf, n * 10, n) };
+}
+
+/**
+ * Sustituye todo lo que va detrás de los `fixed` primeros sismos por los recientes.
+ * Reemplazar en vez de añadir recoge también las correcciones que hace el USGS.
+ */
+export function setRecent(c: Catalog, fixed: number, recent: Quake[]): void {
+  const n = fixed + recent.length;
+  const grow = <T extends Uint32Array | Float32Array | Uint8Array>(old: T, size = 1): T => {
+    const a = new (old.constructor as new (n: number) => T)(n * size);
+    a.set(old.subarray(0, fixed * size));
+    return a;
+  };
+  const next: Catalog = { n, t: grow(c.t), lat: grow(c.lat), lon: grow(c.lon), depth: grow(c.depth), mag: grow(c.mag), xyz: grow(c.xyz, 3) };
+  recent.forEach((q, k) => {
+    const i = fixed + k;
+    next.t[i] = q.t; next.lat[i] = q.lat; next.lon[i] = q.lon; next.depth[i] = q.depth;
+    next.mag[i] = Math.round(q.mag * 10 + 1e-6);
+    next.xyz.set(toVec(q.lon, q.lat), i * 3);
+  });
+  Object.assign(c, next);
 }

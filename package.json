@@ -24,8 +24,8 @@
     "test": "tsc && vitest run",
     "data": "node pipeline/fetch.mjs && node pipeline/build.mjs"
   },
-  "description": "53 años de terremotos en un globo que se filtra y se corta en el navegador",
+  "description": "Los terremotos desde 1973 hasta hoy en un globo que se filtra y se corta en el navegador",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.18"
   }
 }

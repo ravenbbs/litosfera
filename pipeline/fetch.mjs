@@ -2,25 +2,24 @@
 // Reanudable: los trimestres que ya están en disco se saltan.
 import { mkdir, writeFile, access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { query } from '../src/usgs.ts';
 
 const RAW = fileURLToPath(new URL('./raw/', import.meta.url));
 const FROM = 1973;
-const TO = 2025; // último año completo
-const MIN_MAG = 4.5;
+const now = new Date();
+// Hasta el último trimestre terminado; del actual se encarga la página.
+const QUARTERS = (now.getUTCFullYear() - FROM) * 4 + Math.floor(now.getUTCMonth() / 3);
 
 await mkdir(RAW, { recursive: true });
 const jobs = [];
-for (let y = FROM; y <= TO; y++)
-  for (let q = 0; q < 4; q++) {
-    const start = `${y}-${String(q * 3 + 1).padStart(2, '0')}-01`;
-    const end = q === 3 ? `${y + 1}-01-01` : `${y}-${String(q * 3 + 4).padStart(2, '0')}-01`;
-    jobs.push({ start, end, file: `${RAW}${y}q${q + 1}.csv` });
-  }
+for (let i = 0; i < QUARTERS; i++) {
+  const day = (k) => new Date(Date.UTC(FROM, k * 3, 1)).toISOString().slice(0, 10);
+  jobs.push({ start: day(i), end: day(i + 1), file: `${RAW}${FROM + Math.floor(i / 4)}q${(i % 4) + 1}.csv` });
+}
 
 async function run({ start, end, file }) {
   try { await access(file); return; } catch { /* falta: se descarga */ }
-  const url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&orderby=time-asc&eventtype=earthquake` +
-    `&minmagnitude=${MIN_MAG}&starttime=${start}&endtime=${end}`;
+  const url = query(start, end);
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(90_000) });

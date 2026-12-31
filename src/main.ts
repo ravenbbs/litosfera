@@ -4,7 +4,7 @@ import '@fontsource/barlow/latin-700.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
-import { type Catalog, date, decode, END, MIN_PER_YEAR, minutes } from './catalog';
+import { type Catalog, date, decode, END, EPOCH, MIN_PER_YEAR, minutes, setRecent } from './catalog';
 import { drawCut, drawGR, drawOmori } from './charts';
 import { depthColor } from './color';
 import { crossfilter, DEPTH_BINS, type Filters, MAG_BINS, type Result, TIME_BINS } from './filter';
@@ -12,6 +12,7 @@ import { Globe, type Mode, type World } from './globe';
 import { Histogram } from './histogram';
 import { day, lang, num, onLang, toggleLang, tr } from './lang';
 import { REGIONS, type Region } from './regions';
+import { type Quake, since } from './usgs';
 import { aftershockRadius, aftershocks, gutenbergRichter, omori, type Section } from './stats';
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
@@ -37,21 +38,22 @@ async function download(url: string): Promise<string> {
 async function boot(): Promise<void> {
   const base = import.meta.env.BASE_URL;
   const [raw, notable, world] = await Promise.all([
-    download(`${base}sismos.json`).then((t) => JSON.parse(t) as { n: number; data: string }),
+    download(`${base}sismos.json`).then((t) => JSON.parse(t) as { n: number; until: number; data: string }),
     fetch(`${base}notables.json`).then((r) => r.json() as Promise<[number, string, string][]>),
     fetch(`${base}mundo.json`).then((r) => r.json() as Promise<World>),
   ]);
   const bin = atob(raw.data);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  start(decode(raw.n, bytes.buffer), new Map(notable.map(([i, place]) => [i, place])), world);
+  start(decode(raw.n, bytes.buffer), new Map(notable.map(([i, place]) => [i, place])), world, raw.until);
   loading.textContent = '';
 }
 
-function start(cat: Catalog, places: Map<number, string>, world: World): void {
+function start(cat: Catalog, places: Map<number, string>, world: World, until: number): void {
+  const saved = cat.n;
   const filters: Filters = {};
-  const buffer = new Uint32Array(cat.n);
-  const total = crossfilter(cat, {});
+  let buffer = new Uint32Array(cat.n);
+  let total = crossfilter(cat, {});
   let result: Result = total;
   let section: Section = REGIONS[0].section;
   let region: Region | undefined = REGIONS[0];
@@ -124,7 +126,7 @@ function start(cat: Catalog, places: Map<number, string>, world: World): void {
     result = crossfilter(cat, filters, buffer);
     const ms = performance.now() - t0;
     document.querySelectorAll('.speed').forEach((o) => { o.textContent = `${num(ms, 1)} ms`; });
-    globe.setFilters(filters);
+    globe.setFilters(filters, result.hits.length);
     hists.time.set(filters.time);
     hists.mag.set(filters.mag);
     hists.depth.set(filters.depth && [filters.depth[0], Math.min(700, filters.depth[1])]);
@@ -186,7 +188,8 @@ function start(cat: Catalog, places: Map<number, string>, world: World): void {
     document.querySelectorAll<HTMLElement>('.modes button').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
   }; });
 
-  const fits = REGIONS.filter((r) => r.place).map((r) => ({ r, g: gutenbergRichter(crossfilter(cat, { place: r.place }).mag) }));
+  const fit = () => REGIONS.filter((r) => r.place).map((r) => ({ r, g: gutenbergRichter(crossfilter(cat, { place: r.place }).mag) }));
+  let fits = fit();
   function showRegions(): void {
     const x = (b: number) => `${((b - 0.7) / 0.8) * 100}%`;
     const ticks = [0.8, 1, 1.2, 1.4];
@@ -202,9 +205,11 @@ function start(cat: Catalog, places: Map<number, string>, world: World): void {
   // ── Réplicas ──────────────────────────────────────────────────────────────
   const main = $<HTMLSelectElement>('main');
   const DAYS = 365;
-  const mains = [...places.keys()].filter((i) => cat.mag[i] >= 78 && cat.t[i] + DAYS * 1440 <= END)
+  /** Solo cuentan los que ya tienen un año entero de réplicas. */
+  const greats = () => [...places.keys()].filter((i) => cat.mag[i] >= 78 && cat.t[i] + DAYS * 1440 <= (Date.now() - EPOCH) / 60000)
     .map((i) => ({ i, times: aftershocks(cat, i, DAYS, aftershockRadius(cat.mag[i] / 10)) }))
     .filter((m) => m.times.length >= 150).sort((a, b) => cat.t[b.i] - cat.t[a.i]);
+  let mains = greats();
   let chosen = mains.find((m) => cat.mag[m.i] === 91 && year(cat.t[m.i]) === 2011) ?? mains[0];
   function showOmori(): void {
     const { i, times } = chosen;
@@ -234,6 +239,66 @@ function start(cat: Catalog, places: Map<number, string>, world: World): void {
     showOmori();
   }
   onLang(texts);
+
+  // ── Sismos recientes: lo posterior a los datos guardados se pide al USGS ───
+  let recent: Quake[] | undefined;
+  let asked = 0, seen = '';
+  const MONTH = 30 * 1440;
+  const ago = (t: number) => {
+    const m = Math.max(0, Math.round((Date.now() - EPOCH) / 60000 - t));
+    const f = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+    return m < 60 ? f.format(-m, 'minute') : m < 48 * 60 ? f.format(-Math.round(m / 60), 'hour') : f.format(-Math.round(m / 1440), 'day');
+  };
+  function showLive(state: 'wait' | 'ok' | 'fail'): void {
+    const last = recent?.[recent.length - 1];
+    $('live').dataset.state = state;
+    $('live-text').textContent = last
+      ? tr(`Último sismo: M ${num(last.mag, 1)}, ${last.place}, ${ago(last.t)}.`, `Latest: M ${num(last.mag, 1)}, ${last.place}, ${ago(last.t)}.`)
+      : state === 'wait' ? tr('Buscando sismos recientes…', 'Looking for recent earthquakes…')
+        : tr(`El USGS no responde. Se muestran los datos guardados, hasta el ${day(new Date(until - 1))}.`, `The USGS is not responding. Showing saved data, up to ${day(new Date(until - 1))}.`);
+    $('month').hidden = !last;
+  }
+  async function refresh(): Promise<void> {
+    asked = Date.now();
+    try {
+      let text = '';
+      const got = await since(until, async (url) => {
+        const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+        if (!res.ok) throw new Error(`USGS: ${res.status}`);
+        const body = await res.text();
+        text += body;
+        return body;
+      });
+      if (got.length && text !== seen) {
+        seen = text;
+        recent = got;
+        for (const i of [...places.keys()]) if (i >= saved) places.delete(i);
+        setRecent(cat, saved, got);
+        got.forEach((q, k) => places.set(saved + k, q.place));
+        buffer = new Uint32Array(cat.n);
+        total = crossfilter(cat, {});
+        fits = fit();
+        const before = chosen.i;
+        mains = greats();
+        chosen = mains.find((m) => m.i === before) ?? mains[0];
+        globe.reload();
+        texts();
+      }
+      showLive('ok');
+    } catch (e) {
+      console.warn('sismos recientes', e);
+      showLive('fail');
+    }
+  }
+  $('month').onclick = () => { stop(); filters.time = [(Date.now() - EPOCH) / 60000 - MONTH, END]; apply(); };
+  // Cada cinco minutos, y al volver a la pestaña si han pasado.
+  const due = () => { if (!document.hidden && Date.now() - asked > 5 * 60_000) void refresh(); };
+  setInterval(due, 60_000);
+  document.addEventListener('visibilitychange', due);
+  onLang(() => showLive(recent ? 'ok' : $('live').dataset.state as 'wait' | 'fail'));
+  showLive('wait');
+  void refresh();
+
   let width = innerWidth;
   addEventListener('resize', () => { if (innerWidth === width) return; width = innerWidth; showCut(); showGR(); showOmori(); });
   texts();

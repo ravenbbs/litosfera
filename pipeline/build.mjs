@@ -2,41 +2,18 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { feature } from 'topojson-client';
+import { EPOCH, parse } from '../src/usgs.ts';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
-/** CSV con comillas: los lugares llevan comas («Nicaragua», «19 km WNW of…»). */
-function splitCsv(line) {
-  const out = [];
-  let cur = '', quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (c === '"') { if (quoted && line[i + 1] === '"') { cur += '"'; i++; } else quoted = !quoted; }
-    else if (c === ',' && !quoted) { out.push(cur); cur = ''; }
-    else cur += c;
-  }
-  out.push(cur);
-  return out;
-}
-
-const EPOCH = Date.UTC(1973, 0, 1);
 const byId = new Map();
 const rejected = { incompletos: 0, 'fuera de rango': 0, duplicados: 0 };
-let read = 0;
+let read = 0, until = 0;
 for (const f of (await readdir(here('./raw/'))).filter((f) => f.endsWith('.csv')).sort()) {
-  const [head, ...rows] = (await readFile(here('./raw/') + f, 'utf8')).trim().split('\n');
-  const col = Object.fromEntries(splitCsv(head).map((n, i) => [n, i]));
-  for (const row of rows) {
-    read++;
-    const c = splitCsv(row);
-    const raw = [c[col.latitude], c[col.longitude], c[col.depth], c[col.mag]];
-    const t = Date.parse(c[col.time]);
-    if (raw.some((v) => !v) || Number.isNaN(t)) { rejected.incompletos++; continue; }
-    const [lat, lon, depth, mag] = raw.map(Number);
-    if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || mag > 10 || depth > 800) { rejected['fuera de rango']++; continue; }
-    if (byId.has(c[col.id])) { rejected.duplicados++; continue; }
-    byId.set(c[col.id], { t: Math.round((t - EPOCH) / 60000), lat, lon, depth: Math.max(0, depth), mag, place: c[col.place], id: c[col.id] });
-  }
+  const p = parse(await readFile(here('./raw/') + f, 'utf8'));
+  read += p.read; rejected.incompletos += p.incomplete; rejected['fuera de rango'] += p.outside;
+  for (const q of p.quakes) if (byId.has(q.id)) rejected.duplicados++; else byId.set(q.id, q);
+  until = Date.UTC(+f.slice(0, 4), +f[5] * 3, 1); // lo posterior lo pide la página
 }
 const events = [...byId.values()].sort((a, b) => a.t - b.t);
 const n = events.length;
@@ -49,10 +26,9 @@ events.forEach((e, i) => {
   t[i] = e.t; lat[i] = Math.round(e.lat * 180); lon[i] = Math.round(e.lon * 180);
   depth[i] = Math.round(e.depth * 10); mag[i] = Math.round(e.mag * 10 + 1e-6);
 });
-await writeFile(here('../public/sismos.json'), JSON.stringify({ n, epoch: EPOCH, data: Buffer.from(buf).toString('base64') }));
+await writeFile(here('../public/sismos.json'), JSON.stringify({ n, epoch: EPOCH, until, data: Buffer.from(buf).toString('base64') }));
 
-// El catálogo perdió la Ō de Ōarai al exportar.
-const notable = events.flatMap((e, i) => (e.mag >= 6.95 ? [[i, e.place.replace('?arai', 'Ōarai'), e.id]] : []));
+const notable = events.flatMap((e, i) => (e.mag >= 6.95 ? [[i, e.place, e.id]] : []));
 await writeFile(here('../public/notables.json'), JSON.stringify(notable));
 
 // Mapa base: líneas en centésimas de grado, codificadas por diferencias.

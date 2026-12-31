@@ -83,7 +83,10 @@ export class Globe {
   private ctx: CanvasRenderingContext2D;
   private points!: WebGLProgram; private lines!: WebGLProgram; private ball!: WebGLProgram;
   private vaos: Record<string, [WebGLVertexArrayObject, number]> = {};
+  private made: WebGLBuffer[] = [];
+  private buffers: WebGLBuffer[] = [];
   private filters: Filters = {};
+  private grow = 1;
   private dirty = true;
   private w = 1; private h = 1; private dpr = 1;
   private flight = 0;
@@ -121,18 +124,24 @@ export class Globe {
   private vao(name: string, prog: WebGLProgram, n: number, attrs: [string, number, ArrayBufferView<ArrayBuffer>, number?][]): void {
     const { gl } = this;
     const v = gl.createVertexArray()!;
+    this.made = [];
     gl.bindVertexArray(v);
     for (const [a, size, data, type] of attrs) {
       const at = gl.getAttribLocation(prog, a);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      const buffer = gl.createBuffer()!;
+      this.made.push(buffer);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(at);
       gl.vertexAttribPointer(at, size, type ?? gl.FLOAT, false, 0, 0);
     }
     this.vaos[name] = [v, n];
   }
-  private upload(world: World): void {
+  /** Vuelve a subir los puntos cuando el catálogo cambia. */
+  reload(): void {
     const { gl, cat } = this;
+    const [old] = this.vaos.points ?? [];
+    if (old) { gl.deleteVertexArray(old); this.buffers.forEach((b) => gl.deleteBuffer(b)); }
     // En la GPU van de menor a mayor magnitud: los grandes quedan siempre encima.
     const order = Uint32Array.from({ length: cat.n }, (_, i) => i).sort((a, b) => cat.mag[a] - cat.mag[b]);
     const xyz = new Float32Array(cat.n * 3);
@@ -141,6 +150,13 @@ export class Globe {
       ['p', 3, xyz], ['depth', 1, Float32Array.from(order, (i) => cat.depth[i])],
       ['mag', 1, Uint8Array.from(order, (i) => cat.mag[i]), gl.UNSIGNED_BYTE], ['t', 1, Float32Array.from(order, (i) => cat.t[i])],
     ]);
+    this.buffers = this.made;
+    this.marked = -1;
+    this.refresh();
+  }
+  private upload(world: World): void {
+    const { gl } = this;
+    this.reload();
     for (const name of ['land', 'plates'] as const) {
       const seg: number[] = [];
       for (const line of world[name]) {
@@ -225,7 +241,10 @@ export class Globe {
     };
     requestAnimationFrame(step);
   }
-  setFilters(f: Filters): void { this.filters = f; this.circle = f.place; this.refresh(); }
+  setFilters(f: Filters, hits: number): void {
+    // Con pocos sismos los puntos crecen: 20.000 o más, tamaño normal; 1.000 o menos, más del doble.
+    this.grow = 1 + 1.4 * Math.max(0, Math.min(1, Math.log(20_000 / Math.max(1, hits)) / Math.log(20)));
+    this.filters = f; this.circle = f.place; this.refresh(); }
   refresh(): void { this.dirty = true; }
 
   // ── Dibujo ───────────────────────────────────────────────────────────────
@@ -266,7 +285,7 @@ export class Globe {
     gl.uniform4f(at('color'), 0.91, 0.98, 0.96, 0.5); run('plates', gl.LINES);
     at = use(this.points);
     const { time, mag, depth, place } = this.filters;
-    gl.uniform1f(at('px'), this.dpr * Math.min(2.4, Math.sqrt(this.zoom)) * Math.min(1, Math.max(0.75, this.frame.r / 340)));
+    gl.uniform1f(at('px'), this.dpr * Math.min(2.4, Math.sqrt(this.zoom)) * Math.min(1, Math.max(0.75, this.frame.r / 340)) * this.grow);
     gl.uniform2f(at('rt'), time?.[0] ?? 0, time?.[1] ?? 1e12);
     gl.uniform2f(at('rm'), mag?.[0] ?? 0, mag?.[1] ?? 255);
     gl.uniform2f(at('rd'), depth?.[0] ?? 0, depth?.[1] ?? 1e6);

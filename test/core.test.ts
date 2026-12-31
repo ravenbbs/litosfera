@@ -17,7 +17,7 @@ describe('catálogo', () => {
     expect(cat.n).toBeGreaterThan(280_000);
     for (let i = 1; i < cat.n; i++) if (cat.t[i] < cat.t[i - 1]) throw new Error('desordenado');
     expect(Math.min(...cat.mag.subarray(0, 50_000))).toBeGreaterThanOrEqual(45);
-    expect(cat.t[cat.n - 1]).toBeLessThan(minutes(2026));
+    expect(cat.t[cat.n - 1]).toBeLessThan((file.until - Date.UTC(1973, 0, 1)) / 60000 + 1);
   });
   it('conserva Tōhoku 2011 con su magnitud, lugar y fecha', () => {
     const i = notable.find(([i]) => cat.mag[i] === 91 && cat.t[i] > minutes(2011) && cat.t[i] < minutes(2012))![0];
